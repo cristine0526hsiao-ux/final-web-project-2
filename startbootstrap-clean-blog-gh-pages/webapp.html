@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play a simple Snake game in your browser.">
+    <title>Snake | Kaya's Arcade</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --page: #10251f;
+            --panel: #1a352d;
+            --panel-light: #24463a;
+            --text: #f3f5e9;
+            --muted: #b6c8b7;
+            --accent: #c8ef75;
+            --snake: #9bd64f;
+            --food: #ff9770;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 32px 16px;
+            display: grid;
+            place-items: center;
+            background:
+                radial-gradient(ellipse at top, rgba(89, 139, 94, 0.3), transparent 55%),
+                var(--page);
+            color: var(--text);
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        .game-shell {
+            width: min(100%, 560px);
+            padding: clamp(20px, 5vw, 36px);
+            border: 1px solid rgba(243, 245, 233, 0.12);
+            border-radius: 24px;
+            background: rgba(26, 53, 45, 0.96);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+        }
+
+        .game-header {
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        .eyebrow {
+            margin: 0 0 6px;
+            color: var(--accent);
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(2.5rem, 10vw, 4rem);
+            letter-spacing: -0.06em;
+            line-height: 1;
+        }
+
+        .game-header p:last-child {
+            margin: 12px 0 0;
+            color: var(--muted);
+        }
+
+        .score-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            color: var(--muted);
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+
+        .score {
+            color: var(--accent);
+            font-size: 1.25rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .board-frame {
+            padding: 8px;
+            border: 1px solid rgba(243, 245, 233, 0.12);
+            border-radius: 14px;
+            background: #10221c;
+        }
+
+        canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 8px;
+            touch-action: none;
+        }
+
+        .status {
+            min-height: 1.5em;
+            margin: 16px 0;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        .actions {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        button {
+            min-height: 44px;
+            padding: 10px 18px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            background: var(--accent);
+            color: #172519;
+            cursor: pointer;
+            font: inherit;
+            font-weight: 800;
+            transition: transform 120ms ease, filter 120ms ease;
+        }
+
+        button:hover:not(:disabled) {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 3px solid #fff;
+            outline-offset: 3px;
+        }
+
+        button.secondary {
+            border-color: rgba(243, 245, 233, 0.2);
+            background: var(--panel-light);
+            color: var(--text);
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+
+        .direction-pad {
+            width: 156px;
+            margin: 20px auto 0;
+            display: grid;
+            grid-template: repeat(2, 48px) / repeat(3, 48px);
+            gap: 6px;
+        }
+
+        .direction-pad button {
+            padding: 0;
+            font-size: 1.2rem;
+        }
+
+        .direction-pad [data-direction="up"] {
+            grid-area: 1 / 2;
+        }
+
+        .direction-pad [data-direction="left"] {
+            grid-area: 2 / 1;
+        }
+
+        .direction-pad [data-direction="down"] {
+            grid-area: 2 / 2;
+        }
+
+        .direction-pad [data-direction="right"] {
+            grid-area: 2 / 3;
+        }
+
+        .instructions {
+            margin: 18px 0 0;
+            color: var(--muted);
+            font-size: 0.85rem;
+            text-align: center;
+        }
+
+        .back-link {
+            display: block;
+            width: fit-content;
+            margin: 24px auto 0;
+            color: var(--accent);
+            font-weight: 700;
+            text-decoration-thickness: 1px;
+            text-underline-offset: 4px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="game-shell">
+        <header class="game-header">
+            <p class="eyebrow">The classic arcade game</p>
+            <h1>Snake</h1>
+            <p>Eat the fruit, grow longer, and avoid the walls and your tail.</p>
+        </header>
+
+        <section aria-label="Snake game">
+            <div class="score-row">
+                <span>Score</span>
+                <span class="score" id="score" aria-live="polite">0</span>
+            </div>
+            <div class="board-frame">
+                <canvas id="game-board" width="480" height="480" aria-label="Snake game board">
+                    Your browser does not support the canvas element. Use the arrow keys to play Snake.
+                </canvas>
+            </div>
+            <p class="status" id="status" role="status" aria-live="polite">Press Start Game when you're ready.</p>
+            <div class="actions">
+                <button id="start-button" type="button">Start Game</button>
+                <button id="pause-button" class="secondary" type="button" disabled>Pause</button>
+                <button id="reset-button" class="secondary" type="button">New Game</button>
+            </div>
+            <div class="direction-pad" aria-label="Touch controls">
+                <button type="button" data-direction="up" aria-label="Move up">↑</button>
+                <button type="button" data-direction="left" aria-label="Move left">←</button>
+                <button type="button" data-direction="down" aria-label="Move down">↓</button>
+                <button type="button" data-direction="right" aria-label="Move right">→</button>
+            </div>
+            <p class="instructions">Use the arrow keys or W A S D. On touch screens, use the direction pad.</p>
+        </section>
+
+        <a class="back-link" href="fromstcratch.html">Back to the last page</a>
+    </main>
+
+    <script>
+        const canvas = document.getElementById("game-board");
+        const context = canvas.getContext("2d");
+        const scoreLabel = document.getElementById("score");
+        const statusLabel = document.getElementById("status");
+        const startButton = document.getElementById("start-button");
+        const pauseButton = document.getElementById("pause-button");
+        const resetButton = document.getElementById("reset-button");
+
+        const boardCells = 20;
+        const cellSize = canvas.width / boardCells;
+        const directions = {
+            up: { x: 0, y: -1 },
+            down: { x: 0, y: 1 },
+            left: { x: -1, y: 0 },
+            right: { x: 1, y: 0 }
+        };
+        const opposite = {
+            up: "down",
+            down: "up",
+            left: "right",
+            right: "left"
+        };
+
+        let snake;
+        let direction;
+        let nextDirection;
+        let food;
+        let score;
+        let gameState;
+        let lastFrameTime = 0;
+        let elapsedSinceMove = 0;
+
+        function resetGame() {
+            snake = [
+                { x: 8, y: 10 },
+                { x: 7, y: 10 },
+                { x: 6, y: 10 }
+            ];
+            direction = "right";
+            nextDirection = "right";
+            score = 0;
+            gameState = "ready";
+            elapsedSinceMove = 0;
+            scoreLabel.textContent = score;
+            statusLabel.textContent = "Press Start Game when you're ready.";
+            startButton.textContent = "Start Game";
+            startButton.disabled = false;
+            pauseButton.textContent = "Pause";
+            pauseButton.disabled = true;
+            placeFood();
+            drawBoard();
+        }
+
+        function placeFood() {
+            const emptyCells = [];
+            for (let y = 0; y < boardCells; y++) {
+                for (let x = 0; x < boardCells; x++) {
+                    if (!snake.some((segment) => segment.x === x && segment.y === y)) {
+                        emptyCells.push({ x, y });
+                    }
+                }
+            }
+            food = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+        }
+
+        function startGame() {
+            if (gameState === "ready" || gameState === "over") {
+                resetGame();
+            }
+            gameState = "running";
+            lastFrameTime = 0;
+            startButton.textContent = "Game Started";
+            startButton.disabled = true;
+            pauseButton.disabled = false;
+            statusLabel.textContent = "Game on! Eat the fruit to score.";
+        }
+
+        function togglePause() {
+            if (gameState === "running") {
+                gameState = "paused";
+                statusLabel.textContent = "Game paused.";
+                startButton.textContent = "Resume Game";
+                startButton.disabled = false;
+                pauseButton.textContent = "Resume";
+            } else if (gameState === "paused") {
+                startGame();
+            }
+        }
+
+        function setDirection(newDirection) {
+            if (gameState === "over" || opposite[direction] === newDirection) {
+                return;
+            }
+            nextDirection = newDirection;
+        }
+
+        function moveSnake() {
+            direction = nextDirection;
+            const vector = directions[direction];
+            const head = {
+                x: snake[0].x + vector.x,
+                y: snake[0].y + vector.y
+            };
+            const isEating = head.x === food.x && head.y === food.y;
+            const bodyToCheck = isEating ? snake : snake.slice(0, -1);
+            const hitWall =
+                head.x < 0 || head.x >= boardCells ||
+                head.y < 0 || head.y >= boardCells;
+            const hitSnake = bodyToCheck.some((segment) => segment.x === head.x && segment.y === head.y);
+
+            if (hitWall || hitSnake) {
+                gameState = "over";
+                statusLabel.textContent = `Game over! Your score: ${score}. Start a new game to try again.`;
+                startButton.textContent = "Play Again";
+                startButton.disabled = false;
+                pauseButton.disabled = true;
+                drawBoard();
+                return;
+            }
+
+            snake.unshift(head);
+            if (isEating) {
+                score++;
+                scoreLabel.textContent = score;
+                if (snake.length === boardCells * boardCells) {
+                    gameState = "over";
+                    statusLabel.textContent = `You filled the board! Final score: ${score}.`;
+                    startButton.textContent = "Play Again";
+                    startButton.disabled = false;
+                    pauseButton.disabled = true;
+                } else {
+                    placeFood();
+                }
+            } else {
+                snake.pop();
+            }
+            drawBoard();
+        }
+
+        function drawBoard() {
+            context.fillStyle = "#10221c";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+
+            context.strokeStyle = "rgba(224, 240, 216, 0.055)";
+            context.lineWidth = 1;
+            for (let cell = 1; cell < boardCells; cell++) {
+                const position = cell * cellSize;
+                context.beginPath();
+                context.moveTo(position, 0);
+                context.lineTo(position, canvas.height);
+                context.moveTo(0, position);
+                context.lineTo(canvas.width, position);
+                context.stroke();
+            }
+
+            if (food) {
+                context.fillStyle = "#ff9770";
+                context.beginPath();
+                context.arc(
+                    (food.x + 0.5) * cellSize,
+                    (food.y + 0.5) * cellSize,
+                    cellSize * 0.34,
+                    0,
+                    Math.PI * 2
+                );
+                context.fill();
+            }
+
+            snake.forEach((segment, index) => {
+                const inset = 2;
+                context.fillStyle = index === 0 ? "#c8ef75" : "#9bd64f";
+                context.beginPath();
+                context.roundRect(
+                    segment.x * cellSize + inset,
+                    segment.y * cellSize + inset,
+                    cellSize - inset * 2,
+                    cellSize - inset * 2,
+                    5
+                );
+                context.fill();
+            });
+        }
+
+        document.addEventListener("keydown", (event) => {
+            const keyDirections = {
+                ArrowUp: "up",
+                w: "up",
+                W: "up",
+                ArrowDown: "down",
+                s: "down",
+                S: "down",
+                ArrowLeft: "left",
+                a: "left",
+                A: "left",
+                ArrowRight: "right",
+                d: "right",
+                D: "right"
+            };
+            const newDirection = keyDirections[event.key];
+
+            if (newDirection) {
+                event.preventDefault();
+                if (gameState === "ready") {
+                    startGame();
+                }
+                setDirection(newDirection);
+            } else if (event.code === "Space") {
+                event.preventDefault();
+                if (gameState === "running" || gameState === "paused") {
+                    togglePause();
+                } else if (gameState === "ready") {
+                    startGame();
+                }
+            }
+        });
+
+        document.querySelectorAll("[data-direction]").forEach((button) => {
+            button.addEventListener("click", () => {
+                if (gameState === "ready") {
+                    startGame();
+                }
+                setDirection(button.dataset.direction);
+            });
+        });
+
+        startButton.addEventListener("click", startGame);
+        pauseButton.addEventListener("click", togglePause);
+        resetButton.addEventListener("click", resetGame);
+
+        function gameLoop(timestamp) {
+            if (gameState === "running") {
+                if (lastFrameTime === 0) {
+                    lastFrameTime = timestamp;
+                }
+                elapsedSinceMove += Math.min(timestamp - lastFrameTime, 100);
+                lastFrameTime = timestamp;
+                const moveInterval = Math.max(75, 145 - Math.floor(score / 5) * 8);
+
+                while (elapsedSinceMove >= moveInterval && gameState === "running") {
+                    elapsedSinceMove -= moveInterval;
+                    moveSnake();
+                }
+            } else {
+                lastFrameTime = 0;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        resetGame();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
